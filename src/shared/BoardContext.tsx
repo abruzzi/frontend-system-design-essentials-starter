@@ -29,6 +29,7 @@ type BoardContextType = {
   ) => void;
   removeCard: (cardId: string) => void;
   toggleAssigneeFilter: (userId: number) => void;
+  setAssigneeFilters: (userIds: number[]) => void;
   clearAssigneeFilters: () => void;
   addCard: (columnId: string, card: { id: string; title: string }) => void;
   moveCard: (
@@ -57,6 +58,7 @@ const BoardContext = createContext<BoardContextType>({
   updateCard: () => {},
   removeCard: () => {},
   toggleAssigneeFilter: () => {},
+  setAssigneeFilters: () => {},
   clearAssigneeFilters: () => {},
   addCard: () => {},
   moveCard: () => {},
@@ -152,6 +154,13 @@ export const BoardProvider = ({
       selectedAssigneeIds: prevState.selectedAssigneeIds.includes(userId)
         ? prevState.selectedAssigneeIds.filter((id) => id !== userId)
         : [...prevState.selectedAssigneeIds, userId],
+    }));
+  }, []);
+
+  const setAssigneeFilters = useCallback((userIds: number[]) => {
+    setState((prevState) => ({
+      ...prevState,
+      selectedAssigneeIds: userIds,
     }));
   }, []);
 
@@ -277,6 +286,7 @@ export const BoardProvider = ({
         removeCard,
         updateCard,
         toggleAssigneeFilter,
+        setAssigneeFilters,
         clearAssigneeFilters,
         addCard,
         moveCard,

@@ -103,6 +103,22 @@ describe("BoardContext", () => {
     expect(result.current.state.selectedAssigneeIds).toEqual([]);
   });
 
+  it("setAssigneeFilters replaces selected assignee ids", () => {
+    const { result } = renderHook(() => useBoardContext(), {
+      wrapper: wrapper(),
+    });
+
+    act(() => {
+      result.current.setAssigneeFilters([2, 3]);
+    });
+    expect(result.current.state.selectedAssigneeIds).toEqual([2, 3]);
+
+    act(() => {
+      result.current.setAssigneeFilters([]);
+    });
+    expect(result.current.state.selectedAssigneeIds).toEqual([]);
+  });
+
   it("updateCard patches card fields", () => {
     const initial = buildNormalizedBoard();
     const { result } = renderHook(() => useBoardContext(), {

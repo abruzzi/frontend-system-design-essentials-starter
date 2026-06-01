@@ -1,9 +1,11 @@
 import { BoardControl } from "./board-control/BoardControl.tsx";
+import { AssigneeFilterStorageBanner } from "./board-control/AssigneeFilterStorageBanner.tsx";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BoardView } from "./BoardView.tsx";
 import { useBoardContext } from "../../shared/BoardContext.tsx";
 import { useDebounced } from "../../utils";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts.tsx";
+import { usePersistedAssigneeFilter } from "./hooks/usePersistedAssigneeFilter.ts";
 
 type ViewType = "board" | "list";
 
@@ -18,6 +20,7 @@ export const Board = ({ id }: { id: string }) => {
 
   const { ingestBoard, state } = useBoardContext();
   const selectedAssigneeIds = state.selectedAssigneeIds;
+  const { loadState, storageVersion } = usePersistedAssigneeFilter(id);
 
   useKeyboardShortcuts([
     {
@@ -83,6 +86,11 @@ export const Board = ({ id }: { id: string }) => {
         onToggleView={() => setView((v) => (v === "board" ? "list" : "board"))}
         search={search}
         onSearchChange={setSearch}
+      />
+
+      <AssigneeFilterStorageBanner
+        loadState={loadState}
+        storageVersion={storageVersion}
       />
 
       <main className="mx-auto max-w-6xl px-4 py-10 flex-1 w-full">
