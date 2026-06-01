@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 import { StatsigProvider, useClientAsyncInit } from "@statsig/react-bindings";
-import { useMemo } from "react";
 
 const STORAGE_KEY = "statsig_anon_user_id";
 
@@ -23,18 +23,30 @@ function getOrCreateAnonymousUserID(): string {
 export function StatsigClientProvider(props: { children: ReactNode }) {
   const sdkKey = import.meta.env.VITE_STATSIG_CLIENT_KEY;
 
-  // Keep app functional if Statsig isn't configured.
-  if (!sdkKey) return props.children;
+  if (!sdkKey) {
+    return props.children;
+  }
 
+  return (
+    <StatsigClientProviderWithKey sdkKey={sdkKey}>
+      {props.children}
+    </StatsigClientProviderWithKey>
+  );
+}
+
+function StatsigClientProviderWithKey(props: {
+  sdkKey: string;
+  children: ReactNode;
+}) {
   const userID = useMemo(() => getOrCreateAnonymousUserID(), []);
   const user = useMemo(() => ({ userID }), [userID]);
 
-  // Expose the ID for demo targeting.
-  if (typeof window !== "undefined") {
-    (window as any).__STATSIG_USER_ID__ = userID;
-  }
+  useEffect(() => {
+    (window as Window & { __STATSIG_USER_ID__?: string }).__STATSIG_USER_ID__ =
+      userID;
+  }, [userID]);
 
-  const { client } = useClientAsyncInit(sdkKey, user);
+  const { client } = useClientAsyncInit(props.sdkKey, user);
 
   return (
     <StatsigProvider client={client} loadingComponent={null}>
@@ -42,4 +54,3 @@ export function StatsigClientProvider(props: { children: ReactNode }) {
     </StatsigProvider>
   );
 }
-
