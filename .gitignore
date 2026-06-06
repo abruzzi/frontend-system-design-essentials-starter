@@ -26,5 +26,8 @@ coverage/
 playwright-report/
 test-results/
 
+# SQLite (auth users + sessions)
+server/data/
+
 # Instructor-only notes (deployment walkthroughs, not for students)
 instructor-notes/

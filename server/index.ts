@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { Writable } from "stream";
 import { createHash } from "node:crypto";
+import dotenv from "dotenv";
 
 import express from "express";
 import cors from "cors";
@@ -22,8 +23,34 @@ import {
 import {
   CLIENT_ASSETS_DIR,
   MOCKS_DIR,
+  PROJECT_ROOT,
   SSR_ENTRY_PATH,
 } from "./paths.js";
+import {
+  getSessionUserId,
+  isAuthEnabled,
+  registerAuthRoutes,
+  requireAuth,
+  setupAuth,
+  toPublicUser,
+} from "./auth/setup.js";
+import { authLog, sessionDebugMeta } from "./auth/log.js";
+import {
+  findUserById,
+  updateUserProfile,
+} from "./db.js";
+
+dotenv.config({ path: path.join(PROJECT_ROOT, ".env.local") });
+dotenv.config({ path: path.join(PROJECT_ROOT, ".env") });
+
+authLog("Env files loaded", {
+  projectRoot: PROJECT_ROOT,
+  envLocalPath: path.join(PROJECT_ROOT, ".env.local"),
+  hasGoogleClientId: Boolean(process.env.GOOGLE_CLIENT_ID),
+  hasGoogleClientSecret: Boolean(process.env.GOOGLE_CLIENT_SECRET),
+  hasSessionSecret: Boolean(process.env.SESSION_SECRET),
+  appUrl: process.env.APP_URL ?? "(default)",
+});
 
 const { renderApp } = await import(pathToFileURL(SSR_ENTRY_PATH).href);
 
@@ -61,6 +88,30 @@ if (!isProduction) {
 
 app.use(express.json({ limit: "100kb" }));
 
+setupAuth(app);
+registerAuthRoutes(app);
+
+/** Require login for API routes when Google auth is configured (skip auth + health). */
+app.use((req, res, next) => {
+  if (!req.path.startsWith("/api")) {
+    next();
+    return;
+  }
+  if (req.path.startsWith("/api/auth")) {
+    next();
+    return;
+  }
+  if (req.path === "/api/me") {
+    next();
+    return;
+  }
+  if (process.env.NODE_ENV !== "production" && req.path === "/api/test/reset") {
+    next();
+    return;
+  }
+  requireAuth(req, res, next);
+});
+
 app.set("etag", false);
 
 app.use(
@@ -90,7 +141,48 @@ app.use((req, res, next) => {
 });
 
 app.get("/health", (_req, res) => {
-  res.status(200).json({ ok: true });
+  res.status(200).json({ ok: true, authEnabled: isAuthEnabled() });
+});
+
+// Current signed-in user (401 when auth enabled and no session)
+app.get("/api/me", (req, res) => {
+  authLog("GET /api/me", sessionDebugMeta(req));
+
+  if (!isAuthEnabled()) {
+    const devUser = (users as User[]).find((u) => u.id === 2);
+    if (!devUser) {
+      return res.status(500).json({ error: "Dev user not found" });
+    }
+    authLog("GET /api/me — auth disabled, returning dev user");
+    return res.json({
+      ...devUser,
+      email: "charlie.moore@example.com",
+      authEnabled: false,
+    });
+  }
+
+  const userId = getSessionUserId(req);
+  const authenticated = req.isAuthenticated?.() ?? false;
+
+  if (!userId || !authenticated) {
+    authLog("GET /api/me — 401 unauthorized", {
+      userId: userId ?? null,
+      authenticated,
+      ...sessionDebugMeta(req),
+    });
+    return res.status(401).json({ error: "Unauthorized", authEnabled: true });
+  }
+
+  const user = findUserById(userId);
+  if (!user) {
+    authLog("GET /api/me — user id in session but missing from DB", {
+      userId,
+    });
+    return res.status(401).json({ error: "Unauthorized", authEnabled: true });
+  }
+
+  authLog("GET /api/me — OK", { userId: user.id, email: user.email });
+  return res.json({ ...toPublicUser(user), authEnabled: true });
 });
 
 // Test reset endpoint - reloads mock data from JSON files (non-production only)
@@ -107,7 +199,7 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 // SSR route handler for all pages
-app.get(["/", "/your-work", "/board/:id", "/settings"], async (req, res) => {
+app.get(["/", "/your-work", "/board/:id", "/settings", "/login"], async (req, res) => {
   try {
     const url = req.originalUrl;
 
@@ -162,9 +254,13 @@ app.get("/api/activities", async (_req, res) => {
 });
 
 
-// PATCH /api/users/:id
+// PATCH /api/users/:id — profile (session user when auth enabled)
 app.patch("/api/users/:id", async (req, res) => {
-  const id = String(req.params.id);
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) {
+    return res.status(400).json({ error: "Invalid user id" });
+  }
+
   const body = req.body as Partial<User>;
   const payload: Partial<User> = {
     ...(body.name !== undefined && { name: body.name }),
@@ -172,7 +268,20 @@ app.patch("/api/users/:id", async (req, res) => {
     ...(body.avatar_url !== undefined && { avatar_url: body.avatar_url }),
   };
 
-  const index = (users as User[]).findIndex((u) => String(u.id) === id);
+  if (isAuthEnabled()) {
+    const sessionUserId = getSessionUserId(req);
+    if (!sessionUserId || sessionUserId !== id) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const updated = updateUserProfile(id, payload);
+    if (!updated) {
+      return res.status(404).json({ error: `User ${id} not found` });
+    }
+    return res.json(toPublicUser(updated));
+  }
+
+  const index = (users as User[]).findIndex((u) => u.id === id);
   if (index === -1) {
     return res.status(404).json({ error: `User ${id} not found` });
   }

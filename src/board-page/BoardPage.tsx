@@ -2,6 +2,7 @@ import { Board } from "./board/Board.tsx";
 import { useEffect } from "react";
 import { useParams } from "react-router";
 import { useBoardContext } from "../shared/BoardContext.tsx";
+import { useAuth } from "../shared/auth/AuthProvider.tsx";
 import { BoardSkeleton } from "./board/BoardSkeleton.tsx";
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -15,19 +16,25 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
 export const BoardPage = () => {
   const { id } = useParams<{ id: string }>();
   const boardId = id || "1";
+  const { user } = useAuth();
   const { state, ingestBoard, ingestUsers, upsertUser, updateCard } =
     useBoardContext();
 
   useEffect(() => {
+    if (!user) return;
+
     const ctrl = new AbortController();
 
     async function loadBoard() {
       try {
-        const [user, board] = await Promise.all([
-          fetchJson(`/api/users/2`, ctrl.signal),
-          fetchJson(`/api/board/${boardId}`, ctrl.signal),
+        ingestUsers([
+          {
+            id: user.id,
+            name: user.name,
+            avatar_url: user.avatar_url,
+          },
         ]);
-        ingestUsers([user]);
+        const board = await fetchJson(`/api/board/${boardId}`, ctrl.signal);
         ingestBoard(board);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -37,7 +44,7 @@ export const BoardPage = () => {
 
     loadBoard();
     return () => ctrl.abort();
-  }, [boardId, ingestUsers, ingestBoard]);
+  }, [boardId, user, ingestUsers, ingestBoard]);
 
   useEffect(() => {
     if (typeof window === "undefined") {

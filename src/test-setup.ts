@@ -27,6 +27,23 @@ vi.mock("@statsig/react-bindings", () => ({
   }),
 }));
 
+vi.mock("./shared/auth/AuthProvider.tsx", () => ({
+  AuthProvider: ({ children }: { children: ReactNode }) => children,
+  useAuth: () => ({
+    status: "authenticated" as const,
+    user: {
+      id: 2,
+      name: "Charlie Moore",
+      description: "",
+      avatar_url: "https://i.pravatar.cc/150?img=2",
+      email: "charlie.moore@example.com",
+    },
+    authEnabled: false,
+    refresh: async () => undefined,
+    logout: async () => undefined,
+  }),
+}));
+
 // Mock ResizeObserver (used by Radix UI Popover)
 globalThis.ResizeObserver = vi.fn().mockImplementation(() => ({
   observe: vi.fn(),

@@ -7,8 +7,11 @@ import {
   EMPTY_BOARD_STATE,
 } from "./shared/BoardContext.tsx";
 import { QueryProvider } from "./shared/QueryProvider.tsx";
+import { AuthProvider } from "./shared/auth/AuthProvider.tsx";
+import { ProtectedRoute } from "./shared/auth/ProtectedRoute.tsx";
 import { AppLayout } from "./shared/AppLayout.tsx";
 import { PageLoadingFallback } from "./shared/PageLoadingFallback.tsx";
+import { LoginPage } from "./login/LoginPage.tsx";
 
 const SentryRoutes = Sentry.withSentryReactRouterV7Routing(Routes);
 
@@ -32,18 +35,55 @@ const SettingsPage = lazy(() =>
 
 const App = () => (
   <QueryProvider>
-    <BoardProvider initialState={EMPTY_BOARD_STATE}>
-      <AppLayout>
+    <AuthProvider>
+      <BoardProvider initialState={EMPTY_BOARD_STATE}>
         <Suspense fallback={<PageLoadingFallback />}>
           <SentryRoutes>
-            <Route path="/your-work" element={<YourWorkPage />} />
-            <Route path="/board/:id" element={<BoardPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/" element={<YourWorkPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/your-work"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <YourWorkPage />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/board/:id"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <BoardPage />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <SettingsPage />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <AppLayout>
+                    <YourWorkPage />
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
           </SentryRoutes>
         </Suspense>
-      </AppLayout>
-    </BoardProvider>
+      </BoardProvider>
+    </AuthProvider>
   </QueryProvider>
 );
 

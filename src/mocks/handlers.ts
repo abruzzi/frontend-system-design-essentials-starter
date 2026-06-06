@@ -64,6 +64,15 @@ function filterBoard(
 }
 
 export const handlers = [
+  http.get("/api/me", () => {
+    const devUser = users.find((u) => u.id === 2)!;
+    return HttpResponse.json({
+      ...devUser,
+      email: "charlie.moore@example.com",
+      authEnabled: false,
+    });
+  }),
+
   http.patch("/api/users/:id", async ({ params, request }) => {
     const id = String(params.id);
     const payload = (await request.json()) as Partial<User>;
