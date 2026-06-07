@@ -34,10 +34,12 @@ export async function fetchUsers(
   page: number,
   pageSize: number,
   q: string,
+  boardId?: string,
 ): Promise<PageResult> {
   const url =
     `/api/users?page=${page}&pageSize=${pageSize}` +
-    (q ? `&query=${encodeURIComponent(q)}` : "");
+    (q ? `&query=${encodeURIComponent(q)}` : "") +
+    (boardId ? `&boardId=${encodeURIComponent(boardId)}` : "");
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Failed to load users: ${res.status}`);
   return res.json();
@@ -47,7 +49,8 @@ export const UserSelect = ({
   selected,
   handleChange,
   pageSize = 5,
-}: UserSelectProps) => {
+  boardId,
+}: UserSelectProps & { boardId?: string }) => {
   const [options, setOptions] = useState<User[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -60,12 +63,12 @@ export const UserSelect = ({
     setOptions([]);
     setHasMore(true);
     setPage(0);
-  }, [debounced, pageSize]);
+  }, [debounced, pageSize, boardId]);
 
   // Query for the current page (keyed by page + search)
   const { data, /* error, */ isLoading } = useQuery<PageResult>(
-    `users:${debounced}:${pageSize}:${page}`,
-    () => fetchUsers(page, pageSize ?? 5, debounced),
+    `users:${boardId ?? "all"}:${debounced}:${pageSize}:${page}`,
+    () => fetchUsers(page, pageSize ?? 5, debounced, boardId),
     60_000,
   );
 

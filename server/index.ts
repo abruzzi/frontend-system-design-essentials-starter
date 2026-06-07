@@ -39,6 +39,23 @@ import {
   findUserById,
   updateUserProfile,
 } from "./db.js";
+import { ensureUserProvisioned } from "./boards/seed.js";
+import {
+  canAccessBoard,
+  getBoardMembers,
+  listBoardsForUser,
+  saveBoardPayload,
+} from "./boards/repository.js";
+import {
+  createCardInPayload,
+  deleteCardFromPayload,
+  findCardInBoard,
+  loadBoardForUser,
+  moveCardInPayload,
+  mutateBoardForUser,
+  parseBoardId,
+  patchCardInPayload,
+} from "./boards/operations.js";
 
 dotenv.config({ path: path.join(PROJECT_ROOT, ".env.local") });
 dotenv.config({ path: path.join(PROJECT_ROOT, ".env") });
@@ -181,6 +198,8 @@ app.get("/api/me", (req, res) => {
     return res.status(401).json({ error: "Unauthorized", authEnabled: true });
   }
 
+  ensureUserProvisioned(userId);
+
   authLog("GET /api/me — OK", { userId: user.id, email: user.email });
   return res.json({ ...toPublicUser(user), authEnabled: true });
 });
@@ -240,7 +259,42 @@ app.get(["/", "/your-work", "/board/:id", "/settings", "/login"], async (req, re
 // GET /api/boards - List all boards
 app.get("/api/boards", async (req, res) => {
   await delay(300);
-  return res.json(boards);
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    return res.json(listBoardsForUser(userId));
+  }
+
+  return res.json({
+    owned: boards,
+    collaborating: [],
+  });
+});
+
+// GET /api/board/:id/members
+app.get("/api/board/:id/members", (req, res) => {
+  if (!isAuthEnabled()) {
+    return res.json(users);
+  }
+
+  const userId = getSessionUserId(req);
+  if (!userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const boardId = parseBoardId(String(req.params.id));
+  if (!boardId) {
+    return res.status(400).json({ error: "Invalid board id" });
+  }
+
+  if (!canAccessBoard(userId, boardId)) {
+    return res.status(404).json({ error: "Board not found" });
+  }
+
+  return res.json(getBoardMembers(boardId));
 });
 
 // GET /api/activities - List recent activities of current user
@@ -306,6 +360,39 @@ app.get("/api/users", async (req, res) => {
   const q = (url.searchParams.get("query") || "").trim().toLowerCase();
   const page = Number(url.searchParams.get("page") ?? "0");
   const pageSize = Number(url.searchParams.get("pageSize") ?? "5");
+  const boardIdParam = url.searchParams.get("boardId");
+
+  if (isAuthEnabled() && boardIdParam) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(boardIdParam);
+    if (!boardId || !canAccessBoard(userId, boardId)) {
+      return res.status(404).json({ error: "Board not found" });
+    }
+
+    const members = getBoardMembers(boardId);
+    const source = q
+      ? members.filter((u) => u.name.toLowerCase().includes(q))
+      : members;
+    const total = source.length;
+    const start = page * pageSize;
+    const end = start + pageSize;
+    const items = source.slice(start, end);
+
+    await delay(2000);
+    return res.json({
+      items,
+      pageInfo: {
+        total,
+        page,
+        pageSize,
+        hasMore: end < total,
+      },
+    });
+  }
 
   const source: User[] = q
     ? (users as User[]).filter((u) => u.name.toLowerCase().includes(q))
@@ -343,7 +430,30 @@ app.get("/api/board/:id", async (req, res) => {
         .filter((id) => !isNaN(id))
     : [];
 
-  const filtered = filterBoard(board as BoardPayload, q, assigneeIds);
+  let boardData: BoardPayload;
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(String(req.params.id));
+    if (!boardId) {
+      return res.status(400).json({ error: "Invalid board id" });
+    }
+
+    const loaded = loadBoardForUser(userId, boardId);
+    if ("error" in loaded) {
+      const status = loaded.error === "forbidden" ? 403 : 404;
+      return res.status(status).json({ error: "Board not found" });
+    }
+    boardData = loaded.payload;
+  } else {
+    boardData = board as BoardPayload;
+  }
+
+  const filtered = filterBoard(boardData, q, assigneeIds);
 
   // Generate ETag from content
   const etag = `"${createHash("md5").update(JSON.stringify(filtered), "utf8").digest("hex")}"`;
@@ -365,6 +475,29 @@ app.get("/api/board/:id", async (req, res) => {
 // GET /api/cards/:id
 app.get("/api/cards/:id", (req, res) => {
   const id = String(req.params.id);
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(String(req.query.boardId ?? ""));
+    if (!boardId) {
+      return res.status(400).json({ error: "boardId is required" });
+    }
+
+    if (!canAccessBoard(userId, boardId)) {
+      return res.status(404).json({ error: "Board not found" });
+    }
+
+    const match = findCardInBoard(boardId, id);
+    if (!match) {
+      return res.status(404).json({ error: `Card ${id} not found` });
+    }
+    return res.json({ ticket: match.card, column: match.column });
+  }
+
   const match = findCardById(board as BoardPayload, id);
   if (!match) {
     return res.status(404).json({ error: `Card ${id} not found` });
@@ -375,6 +508,38 @@ app.get("/api/cards/:id", (req, res) => {
 // DELETE /api/cards/:id
 app.delete("/api/cards/:id", (req, res) => {
   const id = String(req.params.id);
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(String(req.query.boardId ?? ""));
+    if (!boardId) {
+      return res.status(400).json({ error: "boardId is required" });
+    }
+
+    if (!canAccessBoard(userId, boardId)) {
+      return res.status(404).json({ error: "Board not found" });
+    }
+
+    if (!findCardInBoard(boardId, id)) {
+      return res.status(404).json({ error: `Card ${id} not found` });
+    }
+
+    const result = mutateBoardForUser(userId, boardId, (payload) => {
+      deleteCardFromPayload(payload, id);
+    });
+
+    if ("error" in result) {
+      const status = result.error === "forbidden" ? 403 : 404;
+      return res.status(status).json({ error: "Board not found" });
+    }
+
+    return res.status(204).end();
+  }
+
   const data = board as BoardPayload;
   let removed = false;
 
@@ -398,7 +563,11 @@ app.delete("/api/cards/:id", (req, res) => {
 
 // POST /api/cards
 app.post("/api/cards", async (req, res) => {
-  const payload = req.body as { title: string; columnId: string };
+  const payload = req.body as {
+    title: string;
+    columnId: string;
+    boardId?: string;
+  };
 
   if (!payload.title || !payload.columnId) {
     return res.status(400).json({ error: "Title and columnId are required" });
@@ -412,6 +581,39 @@ app.post("/api/cards", async (req, res) => {
     payload.title.trim().toLowerCase().startsWith("[demo-fail]")
   ) {
     return res.status(500).json({ error: "Demo failure: create card" });
+  }
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(String(payload.boardId ?? ""));
+    if (!boardId) {
+      return res.status(400).json({ error: "boardId is required" });
+    }
+
+    const loaded = loadBoardForUser(userId, boardId);
+    if ("error" in loaded) {
+      const status = loaded.error === "forbidden" ? 403 : 404;
+      return res.status(status).json({ error: "Board not found" });
+    }
+
+    const created = createCardInPayload(loaded.payload, {
+      title: payload.title,
+      columnId: payload.columnId,
+    });
+
+    if ("error" in created) {
+      return res
+        .status(404)
+        .json({ error: `Column ${payload.columnId} not found` });
+    }
+
+    saveBoardPayload(boardId, loaded.payload);
+    await delay(200);
+    return res.status(201).json(created.card);
   }
 
   // Find the column to add the card to
@@ -448,8 +650,7 @@ app.post("/api/cards", async (req, res) => {
 // PATCH /api/cards/:id
 app.patch("/api/cards/:id", async (req, res) => {
   const id = String(req.params.id);
-  const payload = req.body as Partial<Card>;
-  const data = board as BoardPayload;
+  const payload = req.body as Partial<Card> & { boardId?: string };
 
   // Add delay for realism
   await delay(1000);
@@ -457,6 +658,44 @@ app.patch("/api/cards/:id", async (req, res) => {
   if (id === "TICKET-1") {
     return res.status(500).json({ error: "Internal server error" });
   }
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(
+      String(payload.boardId ?? req.query.boardId ?? ""),
+    );
+    if (!boardId) {
+      return res.status(400).json({ error: "boardId is required" });
+    }
+
+    let updatedCard: Card | undefined;
+    const result = mutateBoardForUser(userId, boardId, (boardData) => {
+      updatedCard = patchCardInPayload(boardData, id, payload);
+    });
+
+    if ("error" in result) {
+      const status = result.error === "forbidden" ? 403 : 404;
+      return res.status(status).json({ error: "Board not found" });
+    }
+
+    if (!updatedCard) {
+      return res.status(404).json({ error: `Card ${id} not found` });
+    }
+
+    if (payload.title || payload.description) {
+      mockEventEmitter.emit("card-updated", updatedCard);
+    } else {
+      mockEventEmitter.emit("card-assigned", updatedCard);
+    }
+
+    return res.json(updatedCard);
+  }
+
+  const data = board as BoardPayload;
 
   for (const col of data.columns) {
     const cardIndex = col.cards.findIndex(
@@ -490,8 +729,8 @@ app.patch("/api/cards/:id/move", async (req, res) => {
     toColumnId: string;
     fromIndex: number;
     toIndex: number;
+    boardId?: string;
   };
-  const data = board as BoardPayload;
 
   await delay(500);
 
@@ -504,6 +743,36 @@ app.patch("/api/cards/:id/move", async (req, res) => {
   ) {
     return res.status(500).json({ error: "Demo failure: move card" });
   }
+
+  if (isAuthEnabled()) {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const boardId = parseBoardId(String(payload.boardId ?? ""));
+    if (!boardId) {
+      return res.status(400).json({ error: "boardId is required" });
+    }
+
+    let movedCard: Card | undefined;
+    const result = mutateBoardForUser(userId, boardId, (boardData) => {
+      movedCard = moveCardInPayload(boardData, id, payload);
+    });
+
+    if ("error" in result) {
+      const status = result.error === "forbidden" ? 403 : 404;
+      return res.status(status).json({ error: "Board not found" });
+    }
+
+    if (!movedCard) {
+      return res.status(404).json({ error: "Card not found" });
+    }
+
+    return res.json(movedCard);
+  }
+
+  const data = board as BoardPayload;
 
   const fromColumn = data.columns.find((col) => col.id === payload.fromColumnId);
   const toColumn = data.columns.find((col) => col.id === payload.toColumnId);

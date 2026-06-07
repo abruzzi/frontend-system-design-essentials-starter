@@ -1,3 +1,4 @@
+import { useBoardId } from "../useBoardId.ts";
 import type { CardType } from "../../types.ts";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useBoardContext } from "../../shared/BoardContext.tsx";
@@ -16,6 +17,7 @@ type BoardColumnProps = {
 };
 
 export const BoardColumn = ({ cards, columnId }: BoardColumnProps) => {
+  const boardId = useBoardId();
   const [newCardTitle, setNewCardTitle] = useState("");
   const [createCardError, setCreateCardError] = useState<string | null>(null);
   const [moveCardToast, setMoveCardToast] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export const BoardColumn = ({ cards, columnId }: BoardColumnProps) => {
         body: JSON.stringify({
           title,
           columnId,
+          boardId,
         }),
       });
 

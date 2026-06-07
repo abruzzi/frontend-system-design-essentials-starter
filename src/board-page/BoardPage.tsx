@@ -34,6 +34,14 @@ export const BoardPage = () => {
             avatar_url: user.avatar_url,
           },
         ]);
+
+        const members = await fetchJson<Array<{
+          id: number;
+          name: string;
+          avatar_url: string;
+        }>>(`/api/board/${boardId}/members`, ctrl.signal);
+        ingestUsers(members);
+
         const board = await fetchJson(`/api/board/${boardId}`, ctrl.signal);
         ingestBoard(board);
       } catch (err) {

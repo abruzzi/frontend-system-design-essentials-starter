@@ -9,15 +9,18 @@ describe("YourWorkPage", () => {
   it("renders board summaries from the API", async () => {
     server.use(
       http.get("/api/boards", () =>
-        HttpResponse.json([
-          {
-            id: "1",
-            name: "Product Development",
-            description: "Main board",
-            cardCount: 12,
-            lastUpdated: "2024-01-15T10:30:00Z",
-          },
-        ]),
+        HttpResponse.json({
+          owned: [
+            {
+              id: "1",
+              name: "Product Development",
+              description: "Main board",
+              cardCount: 12,
+              lastUpdated: "2024-01-15T10:30:00Z",
+            },
+          ],
+          collaborating: [],
+        }),
       ),
       http.get("/api/activities", () =>
         HttpResponse.json([
@@ -42,7 +45,9 @@ describe("YourWorkPage", () => {
 
   it("shows empty state when there are no boards", async () => {
     server.use(
-      http.get("/api/boards", () => HttpResponse.json([])),
+      http.get("/api/boards", () =>
+        HttpResponse.json({ owned: [], collaborating: [] }),
+      ),
       http.get("/api/activities", () => HttpResponse.json([])),
     );
 
@@ -55,15 +60,18 @@ describe("YourWorkPage", () => {
   it("shows an error message when activities fail to load", async () => {
     server.use(
       http.get("/api/boards", () =>
-        HttpResponse.json([
-          {
-            id: "1",
-            name: "Solo board",
-            description: "Only board",
-            cardCount: 1,
-            lastUpdated: "2024-01-15T10:30:00Z",
-          },
-        ]),
+        HttpResponse.json({
+          owned: [
+            {
+              id: "1",
+              name: "Solo board",
+              description: "Only board",
+              cardCount: 1,
+              lastUpdated: "2024-01-15T10:30:00Z",
+            },
+          ],
+          collaborating: [],
+        }),
       ),
       http.get("/api/activities", () =>
         HttpResponse.json(null, { status: 500 }),

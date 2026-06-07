@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { useBoardContext } from "../../../../shared/BoardContext.tsx";
 import { UserSelect } from "../UserSelect.tsx";
+import { useBoardId } from "../../../useBoardId.ts";
 import type { User } from "../../../../types.ts";
 
 type CardDetailModalProps = {
@@ -22,6 +23,7 @@ export const CardEditModal = ({
   open,
   onOpenChange,
 }: CardDetailModalProps) => {
+  const boardId = useBoardId();
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription || "");
   const [assigneeState, setAssigneeState] = useState<User | undefined>(
@@ -55,7 +57,7 @@ export const CardEditModal = ({
       const res = await fetch(`/api/cards/${encodeURIComponent(cardId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, boardId }),
       });
 
       if (!res.ok) {
@@ -154,6 +156,7 @@ export const CardEditModal = ({
                 <UserSelect
                   selected={assigneeState || null}
                   handleChange={handleAssignUser}
+                  boardId={boardId}
                 />
               </div>
             </div>

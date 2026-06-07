@@ -17,6 +17,7 @@ import { usePrefetch } from "../../../shared/QueryProvider.tsx";
 import { CardEditModalSkeleton } from "./edit-modal/CardEditModalSkeleton.tsx";
 import { CardIdBadge } from "./CardIdBadge.tsx";
 import { useBoardCardNewIdBadge } from "../../../shared/featureFlags/useBoardCardNewIdBadge.ts";
+import { useBoardId } from "../../useBoardId.ts";
 
 type CardProps = {
   id: string;
@@ -33,6 +34,7 @@ const CardEditModal = lazy(() =>
 );
 
 export const Card = ({ id, title, assignee, columnId, index }: CardProps) => {
+  const boardId = useBoardId();
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -123,7 +125,7 @@ export const Card = ({ id, title, assignee, columnId, index }: CardProps) => {
       const res = await fetch(`/api/cards/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, boardId }),
       });
 
       if (!res.ok) {
@@ -147,9 +149,12 @@ export const Card = ({ id, title, assignee, columnId, index }: CardProps) => {
     if (isDeleting) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/cards/${encodeURIComponent(id)}`, {
+      const res = await fetch(
+        `/api/cards/${encodeURIComponent(id)}?boardId=${encodeURIComponent(boardId)}`,
+        {
         method: "DELETE",
-      });
+        },
+      );
 
       if (!res.ok && res.status !== 204) {
         throw new Error(`Failed to delete card ${id}`);
@@ -167,7 +172,7 @@ export const Card = ({ id, title, assignee, columnId, index }: CardProps) => {
 
   const prefetchUsers = () => {
     console.log("Prefetching users...");
-    prefetch(`users::5:0`, () => fetchUsers(0, 5, ""), 60_000);
+    prefetch(`users:${boardId}:5:0`, () => fetchUsers(0, 5, "", boardId), 60_000);
   };
 
   function handleMoveToColumn(targetColumnId: string) {
@@ -191,6 +196,7 @@ export const Card = ({ id, title, assignee, columnId, index }: CardProps) => {
         toColumnId: targetColumnId,
         fromIndex: index,
         toIndex: targetIndex,
+        boardId,
       }),
     }).catch((err) => {
       console.error("Failed to move card:", err);
@@ -327,6 +333,7 @@ export const Card = ({ id, title, assignee, columnId, index }: CardProps) => {
                 <UserSelect
                   selected={assignee ?? null}
                   handleChange={handleAssignUser}
+                  boardId={boardId}
                 />
 
                 <Popover.Arrow className="fill-white drop-shadow" />

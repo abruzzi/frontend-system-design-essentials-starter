@@ -50,6 +50,4 @@ Google Console:
 
 ## Phase 2 (next changeset)
 
-- Workspace + board-scoped SQLite data
-- `/your-work` owned vs collaborating sections
-- Seed boards on signup
+See [auth-phase-2.md](./auth-phase-2.md) on branch `feature/board-phase-2`.

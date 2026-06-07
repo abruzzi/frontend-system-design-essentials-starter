@@ -8,6 +8,7 @@ import {
   findUserById,
   toPublicUser,
 } from "../db.js";
+import { ensureUserProvisioned, provisionNewUser } from "../boards/seed.js";
 import {
   getAppBaseUrl,
   getGoogleCallbackUrl,
@@ -136,8 +137,10 @@ export function setupAuth(app: Express): void {
           let user = findUserByGoogleId(googleId);
           if (!user) {
             user = createUser({ googleId, email, name, avatarUrl });
+            provisionNewUser(user.id);
             authLog("Created new user", { userId: user.id, email });
           } else {
+            ensureUserProvisioned(user.id);
             authLog("Existing user signed in", { userId: user.id, email });
           }
 

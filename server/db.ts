@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import path from "node:path";
 import { mkdirSync } from "node:fs";
+import { initBoardTables } from "./boards/schema.js";
 import { DATA_DIR } from "./paths.js";
 
 export type DbUser = {
@@ -41,6 +42,8 @@ export function getDb(): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS sessions_expire_idx ON sessions(expire);
   `);
+
+  initBoardTables();
 
   return db;
 }
