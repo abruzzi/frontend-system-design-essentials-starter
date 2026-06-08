@@ -8,15 +8,11 @@ export const LoginPage = () => {
   const [params] = useSearchParams();
   const error = params.get("error");
 
-  if (status === "loading") {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50">
-        <p className="text-neutral-600">Loading…</p>
-      </div>
-    );
+  if (status === "authenticated") {
+    return <Navigate to="/your-work" replace />;
   }
 
-  if (status === "authenticated" || !authEnabled) {
+  if (!authEnabled && status !== "loading") {
     return <Navigate to="/your-work" replace />;
   }
 

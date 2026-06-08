@@ -48,9 +48,10 @@ function StatsigClientProviderWithKey(props: {
 
   const { client } = useClientAsyncInit(props.sdkKey, user);
 
-  return (
-    <StatsigProvider client={client} loadingComponent={null}>
-      {props.children}
-    </StatsigProvider>
-  );
+  // Don't block the app while Statsig initializes — login and auth must mount immediately.
+  if (!client) {
+    return props.children;
+  }
+
+  return <StatsigProvider client={client}>{props.children}</StatsigProvider>;
 }

@@ -99,6 +99,11 @@ const isProduction = process.env.NODE_ENV === "production";
 
 const app = express();
 
+// Render / Cloudflare terminate TLS — required for secure session cookies.
+if (isProduction) {
+  app.set("trust proxy", 1);
+}
+
 if (!isProduction) {
   app.use(cors());
 }

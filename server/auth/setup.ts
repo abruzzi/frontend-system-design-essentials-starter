@@ -78,6 +78,7 @@ export function setupAuth(app: Express): void {
       secret: process.env.SESSION_SECRET!,
       resave: false,
       saveUninitialized: false,
+      proxy: secureCookie,
       cookie: {
         httpOnly: true,
         secure: secureCookie,
@@ -229,12 +230,20 @@ export function registerAuthRoutes(app: Express): void {
               `${getAppBaseUrl()}/login?error=auth_failed&reason=login_failed`,
             );
           }
-          authLog("OAuth success — session established", {
-            userId: user.id,
-            ...sessionDebugMeta(req),
-            redirectTo: `${getAppBaseUrl()}/your-work`,
+          req.session.save((saveErr) => {
+            if (saveErr) {
+              authError("session.save after OAuth failed", saveErr);
+              return res.redirect(
+                `${getAppBaseUrl()}/login?error=auth_failed&reason=session_save_failed`,
+              );
+            }
+            authLog("OAuth success — session saved", {
+              userId: user.id,
+              ...sessionDebugMeta(req),
+              redirectTo: `${getAppBaseUrl()}/your-work`,
+            });
+            res.redirect(`${getAppBaseUrl()}/your-work`);
           });
-          res.redirect(`${getAppBaseUrl()}/your-work`);
         });
       },
     )(req, res, next);
